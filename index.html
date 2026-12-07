@@ -115,7 +115,7 @@
             <div class="privacy-banner px-2 py-1 text-info-emphasis d-flex align-items-start gap-2" role="note">
               <i class="bi bi-shield-exclamation text-info mt-1"></i>
               <span>
-                <strong>Aviso de privacidad:</strong> El audio grabado se envía en memoria al proveedor de IA seleccionado (Gemini o Groq) únicamente para proponer un comando; no se almacena en disco y la IA nunca ejecuta acciones automáticamente.
+                <strong>Aviso de privacidad:</strong> El audio grabado se envía en memoria al proveedor de IA seleccionado (Gemini o Groq) y no se almacena en disco. En modo armado, los comandos válidos del catálogo se envían automáticamente tras pasar la validación de seguridad.
               </span>
             </div>
           </section>
@@ -219,21 +219,7 @@
               <span id="hud-proposal-expiry" class="text-warning fw-bold"></span>
             </div>
 
-            <pre id="hud-proposal-json" class="json-preview mb-2">{}</pre>
-
-            <!-- 3. CONFIRMACION EXPLICITA -->
-            <div class="row g-2">
-              <div class="col-7">
-                <button id="btn-confirm-proposal" class="btn btn-success btn-sm-mobile fw-bold w-100" type="button" disabled>
-                  <i class="bi bi-check-circle-fill me-1"></i> Confirmar [Enter]
-                </button>
-              </div>
-              <div class="col-5">
-                <button id="btn-cancel-proposal" class="btn btn-outline-danger btn-sm-mobile fw-semibold w-100" type="button" disabled>
-                  <i class="bi bi-x-circle me-1"></i> Cancelar [Esc]
-                </button>
-              </div>
-            </div>
+            <pre id="hud-proposal-json" class="json-preview">{}</pre>
           </section>
 
           <!-- 2. TRAZABILIDAD SEPARADA: ACEPTACION HTTP REST vs EVENTO WSS -->
@@ -265,7 +251,7 @@
               <span class="text-secondary fw-bold text-uppercase" style="font-size: 0.74rem;">
                 <i class="bi bi-terminal-fill text-success me-1"></i> Consola de Auditoría
               </span>
-              <span class="text-secondary" style="font-size: 0.64rem;">Atajos: [R] Grabar · [Enter] Confirmar · [S] STOP</span>
+              <span class="text-secondary" style="font-size: 0.64rem;">Atajos: [R] Grabar · [Esc] Cancelar · [S] STOP</span>
             </div>
             <div id="audit-terminal" class="audit-terminal" aria-live="polite"></div>
           </section>

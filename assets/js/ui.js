@@ -238,12 +238,10 @@ export class UIManager {
       }
       if (this.lblProposalCode) this.lblProposalCode.textContent = "--";
       if (this.lblProposalDuration) this.lblProposalDuration.textContent = "--";
-      if (this.lblProposalReason) this.lblProposalReason.textContent = "Graba un comando de voz para generar una propuesta validada.";
-      if (this.lblProposalJson) this.lblProposalJson.textContent = "{}";
-      if (this.lblProposalExpiry) this.lblProposalExpiry.textContent = "";
-      if (this.btnConfirm) this.btnConfirm.disabled = true;
-      if (this.btnCancelProposal) this.btnCancelProposal.disabled = true;
-      return;
+    if (this.lblProposalReason) this.lblProposalReason.textContent = "Graba o llama al asistente para enviar un comando validado.";
+    if (this.lblProposalJson) this.lblProposalJson.textContent = "{}";
+    if (this.lblProposalExpiry) this.lblProposalExpiry.textContent = "";
+    return;
     }
 
     // Todos los textos remotos se asignan exclusivamente con textContent
@@ -282,13 +280,8 @@ export class UIManager {
       this.lblAiLatency.textContent = `${proposal.latencia_ms} ms (${proposal.proveedor || "IA"})`;
     }
     if (this.lblProposalExpiry) {
-      this.lblProposalExpiry.textContent = (proposal.valido && remainingSec != null)
-        ? `Vigencia: ${remainingSec} s`
-        : "";
+      this.lblProposalExpiry.textContent = proposal.valido ? "Envío automático" : "";
     }
-
-    if (this.btnConfirm) this.btnConfirm.disabled = !proposal.valido;
-    if (this.btnCancelProposal) this.btnCancelProposal.disabled = !proposal.valido;
   }
 
   renderHttpResult(result) {

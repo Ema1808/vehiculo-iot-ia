@@ -157,19 +157,7 @@ class VoiceIoTApp {
       this._resumeAssistantWakeIfEnabled();
     });
 
-    // 3. Confirmar propuesta vigente
-    document.getElementById("btn-confirm-proposal")?.addEventListener("click", async () => {
-      await this._confirmCurrentProposal();
-    });
-
-    // 4. Cancelar propuesta pendiente
-    document.getElementById("btn-cancel-proposal")?.addEventListener("click", () => {
-      this.controller.cancelPendingProposal();
-      this.ui.log("Propuesta descartada por el operador.", "warning");
-      this._resumeAssistantWakeIfEnabled();
-    });
-
-    // 5. STOP prioritario directo (sin IA)
+    // 3. STOP prioritario directo (sin IA)
     document.getElementById("btn-stop-direct")?.addEventListener("click", async () => {
       this.audioManager.cancelRecording();
       if (this.wakeWordManager.isEnabled) {
@@ -241,16 +229,10 @@ class VoiceIoTApp {
       if (e.key.toLowerCase() === "r" && !e.repeat) {
         e.preventDefault();
         document.getElementById("btn-record")?.click();
-      } else if (e.key === "Enter" && this.controller.pendingProposal) {
-        e.preventDefault();
-        this._confirmCurrentProposal();
       } else if (e.key === "Escape") {
         e.preventDefault();
         if (this.audioManager.isRecording) {
           this.audioManager.cancelRecording();
-        } else if (this.controller.pendingProposal) {
-          this.controller.cancelPendingProposal();
-          this.ui.log("Propuesta cancelada con Escape.", "warning");
         }
       } else if (e.key.toLowerCase() === "s" && !e.repeat) {
         e.preventDefault();
@@ -287,20 +269,15 @@ class VoiceIoTApp {
 
       if (evaluated.valido) {
         this.ui.log(
-          `Propuesta IA recibida: ${evaluated.nombre_comando} [Cod #${evaluated.codigo} / ID ${evaluated.id_comando}] — Pendiente de confirmacion.`,
+          `Comando validado por IA: ${evaluated.nombre_comando} [Cod #${evaluated.codigo} / ID ${evaluated.id_comando}] — Enviando automáticamente...`,
           "success",
           clientLatencyMs
         );
-        if (this.wakeWordManager.isEnabled) {
-          const spokenName = evaluated.nombre_comando.replace(/_/g, " ").toLowerCase();
-          await this.wakeWordManager.playChime("confirm");
-          await this.wakeWordManager.speak(`Propuesta: ${spokenName}. Di confirmar o cancelar.`);
-          if (this.controller.pendingProposal && this.wakeWordManager.isEnabled) {
-            this.wakeWordManager.resume("CONFIRM");
-          }
-        }
+        // Mostrar la propuesta validada en pantalla y despacharla de inmediato sin espera manual
+        this.ui.renderProposal(evaluated);
+        await this._executeValidatedProposal(evaluated);
       } else {
-        this.ui.log(`Propuesta rechazada por IA/Seguridad: ${evaluated.motivo}`, "warning", clientLatencyMs);
+        this.ui.log(`Orden rechazada por IA/Seguridad: ${evaluated.motivo}`, "warning", clientLatencyMs);
         if (this.wakeWordManager.isEnabled) {
           await this.wakeWordManager.playChime("error");
           await this.wakeWordManager.speak("Orden rechazada.");
@@ -337,18 +314,11 @@ class VoiceIoTApp {
   }
 
   async _handleAssistantVoiceDecision(decision, heard) {
-    this.ui.log(`Respuesta de voz en confirmacion ("${heard}") -> ${decision}.`, "info");
     if (decision === "STOP") {
+      this.ui.log(`STOP por voz ("${heard}").`, "danger");
       await this.controller.triggerDirectStop("STOP_POR_VOZ");
       await this.wakeWordManager.speak("Vehículo detenido.");
       this._resumeAssistantWakeIfEnabled();
-    } else if (decision === "CANCEL") {
-      this.controller.cancelPendingProposal();
-      this.ui.log("Propuesta cancelada por voz.", "warning");
-      await this.wakeWordManager.speak("Cancelado.");
-      this._resumeAssistantWakeIfEnabled();
-    } else if (decision === "CONFIRM") {
-      await this._confirmCurrentProposal(true);
     }
   }
 
@@ -358,28 +328,37 @@ class VoiceIoTApp {
     }
   }
 
-  async _confirmCurrentProposal(fromVoice = false) {
+  async _executeValidatedProposal(proposal) {
+    const spokenName = (proposal?.nombre_comando || "comando").replace(/_/g, " ").toLowerCase();
     try {
       const result = await this.controller.confirmPendingProposal();
+      // Mantener visible en el HUD el último comando interpretado en lugar de borrarlo a "{}"
+      this.ui.renderProposal(proposal);
+
       if (result.mode === "LOCAL") {
-        this.ui.log(`Confirmado en Simulación Local: ${result.commandName} [ID ${result.commandId}].`, "info");
+        this.ui.log(`Ejecutado automáticamente en Simulación Local: ${result.commandName} [ID ${result.commandId}].`, "info");
+        if (this.wakeWordManager.isEnabled) {
+          await this.wakeWordManager.playChime("confirm");
+          await this.wakeWordManager.speak(`Simulando ${spokenName}.`);
+          this._resumeAssistantWakeIfEnabled();
+        }
       } else {
         this.ui.log(
           `HTTP 200 aceptado por AWS EC2: ${result.commandName} [ID ${result.commandId}].`,
           "success",
           result.latencyMs
         );
-      }
-      if (this.wakeWordManager.isEnabled) {
-        if (fromVoice) {
-          await this.wakeWordManager.speak("Confirmado.");
+        if (this.wakeWordManager.isEnabled) {
+          await this.wakeWordManager.playChime("confirm");
+          await this.wakeWordManager.speak(`Ejecutando ${spokenName}.`);
+          this._resumeAssistantWakeIfEnabled();
         }
-        this._resumeAssistantWakeIfEnabled();
       }
     } catch (err) {
       this.ui.log(err.message, "error");
       if (this.wakeWordManager.isEnabled) {
-        await this.wakeWordManager.speak("No se pudo ejecutar. Revisa el estado del sistema.");
+        await this.wakeWordManager.playChime("error");
+        await this.wakeWordManager.speak("No se pudo enviar. Verifica que el sistema esté armado.");
         this._resumeAssistantWakeIfEnabled();
       }
     }
@@ -391,31 +370,9 @@ class VoiceIoTApp {
       this.expiryIntervalId = null;
     }
 
-    if (!proposal) {
-      this.ui.renderProposal(null);
-      return;
+    if (proposal) {
+      this.ui.renderProposal(proposal);
     }
-
-    if (!proposal.valido) {
-      this.ui.renderProposal(proposal, null);
-      return;
-    }
-
-    const updateCountdown = () => {
-      const leftMs = (proposal.expiresAt || 0) - Date.now();
-      if (leftMs <= 0) {
-        clearInterval(this.expiryIntervalId);
-        this.expiryIntervalId = null;
-        this.controller.cancelPendingProposal();
-        this.ui.log("Propuesta expirada por seguridad (sin confirmacion en 15 s).", "warning");
-        this._resumeAssistantWakeIfEnabled();
-        return;
-      }
-      this.ui.renderProposal(proposal, Math.ceil(leftMs / 1000));
-    };
-
-    updateCountdown();
-    this.expiryIntervalId = setInterval(updateCountdown, 500);
   }
 
   _handleHttpResult(result) {
