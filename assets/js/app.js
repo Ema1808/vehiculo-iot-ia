@@ -10,6 +10,7 @@
 
 import { CONFIG } from "./config.js";
 import { AudioManager } from "./audio-manager.js";
+import { WakeWordManager } from "./wake-word-manager.js";
 import { AiVoiceClient } from "./ai-client.js";
 import { ApiClient } from "./api-client.js";
 import { WsClient } from "./ws-client.js";
@@ -25,6 +26,7 @@ class VoiceIoTApp {
     // Recuperar configuracion de sesion del servicio auxiliar (nunca claves Gemini/Groq)
     const savedAiUrl = sessionStorage.getItem("voice_ai_url") || CONFIG.NETWORK.VOICE_AI_DEFAULT_URL;
     const savedAiToken = sessionStorage.getItem("voice_ai_token") || "";
+    const savedWakeWord = localStorage.getItem("voice_wake_word") || CONFIG.DEFAULTS.WAKE_WORD;
     this.aiClient = new AiVoiceClient({ baseUrl: savedAiUrl, token: savedAiToken });
 
     this.controller = new VoiceCommandController(this.apiClient, {
@@ -43,7 +45,18 @@ class VoiceIoTApp {
       onError: (err) => {
         this.ui.setRecordingState("IDLE");
         this.ui.log(`Audio: ${err.message}`, "error");
+        this._resumeAssistantWakeIfEnabled();
       }
+    });
+
+    this.wakeWordManager = new WakeWordManager({
+      wakeWord: savedWakeWord,
+      voiceFeedbackEnabled: true,
+      onStateChange: (state) => this.ui.setAssistantState(state, this.wakeWordManager.wakeWord),
+      onWakeDetected: (heard) => this._handleWakeDetected(heard),
+      onVoiceDecision: (decision, heard) => this._handleAssistantVoiceDecision(decision, heard),
+      onHeardSnippet: (snippet) => this.ui.setAssistantHeard(snippet),
+      onError: (err) => this.ui.log(`Asistente: ${err.message}`, "error")
     });
 
     this.selectedProvider = CONFIG.DEFAULTS.AI_PROVIDER;
@@ -60,6 +73,14 @@ class VoiceIoTApp {
     this._checkAllDiagnostics();
     this._startHealthPolling();
 
+    // Pausar escucha de asistente si la pantalla se oculta
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && this.wakeWordManager.isEnabled) {
+        this.wakeWordManager.stop();
+        this.ui.log("Modo Asistente desactivado automaticamente por pantalla oculta.", "warning");
+      }
+    });
+
     this.ui.updateControlState({
       isArmed: this.controller.isArmed,
       isLocal: this.controller.isLocalSimulation,
@@ -72,10 +93,13 @@ class VoiceIoTApp {
     const inputUrl = document.getElementById("input-ai-url");
     const inputToken = document.getElementById("input-ai-token");
     const selectProvider = document.getElementById("select-ai-provider");
+    const inputWakeWord = document.getElementById("input-wake-word");
 
     if (inputUrl) inputUrl.value = this.aiClient.baseUrl;
     if (inputToken) inputToken.value = this.aiClient.token;
     if (selectProvider) selectProvider.value = this.selectedProvider;
+    if (inputWakeWord) inputWakeWord.value = this.wakeWordManager.wakeWord;
+    this.ui.setAssistantState("IDLE", this.wakeWordManager.wakeWord);
   }
 
   _bindDOMEvents() {
@@ -85,8 +109,9 @@ class VoiceIoTApp {
         this.audioManager.stopRecording();
       } else {
         this.controller.cancelPendingProposal();
+        this.wakeWordManager.pause();
         try {
-          await this.audioManager.startRecording();
+          await this.audioManager.startRecording({ autoStopOnSilence: false });
           this.ui.log("Grabando audio del microfono (max 8 s / 2 MB)...", "info");
         } catch {
           // Ya reportado en onError
@@ -94,10 +119,42 @@ class VoiceIoTApp {
       }
     });
 
+    // 1b. Activar / Desactivar Modo Asistente tipo Alexa
+    document.getElementById("btn-toggle-assistant")?.addEventListener("click", () => {
+      if (this.wakeWordManager.isEnabled) {
+        this.wakeWordManager.stop();
+        this.ui.log("Modo Asistente desactivado.", "info");
+      } else {
+        const inputWord = document.getElementById("input-wake-word")?.value.trim() || CONFIG.DEFAULTS.WAKE_WORD;
+        this.wakeWordManager.setWakeWord(inputWord);
+        localStorage.setItem("voice_wake_word", this.wakeWordManager.wakeWord);
+        const started = this.wakeWordManager.start("WAKE");
+        if (started) {
+          this.ui.log(`Modo Asistente activo. Di "${this.wakeWordManager.wakeWord}" para llamarme.`, "success");
+        }
+      }
+    });
+
+    // 1c. Cambiar nombre / palabra de activacion
+    document.getElementById("input-wake-word")?.addEventListener("change", (e) => {
+      const nextWord = e.target.value.trim() || CONFIG.DEFAULTS.WAKE_WORD;
+      e.target.value = nextWord;
+      this.wakeWordManager.setWakeWord(nextWord);
+      localStorage.setItem("voice_wake_word", nextWord);
+      this.ui.setAssistantState(this.wakeWordManager.isEnabled ? this.wakeWordManager.mode : "IDLE", nextWord);
+      this.ui.log(`Nombre del asistente actualizado a: "${nextWord}".`, "info");
+    });
+
+    // 1d. Activar / silenciar respuesta hablada
+    document.getElementById("chk-voice-feedback")?.addEventListener("change", (e) => {
+      this.wakeWordManager.setVoiceFeedback(e.target.checked);
+    });
+
     // 2. Cancelar grabacion activa
     document.getElementById("btn-cancel-record")?.addEventListener("click", () => {
       this.audioManager.cancelRecording();
       this.ui.log("Grabacion cancelada y microfono liberado.", "warning");
+      this._resumeAssistantWakeIfEnabled();
     });
 
     // 3. Confirmar propuesta vigente
@@ -109,11 +166,15 @@ class VoiceIoTApp {
     document.getElementById("btn-cancel-proposal")?.addEventListener("click", () => {
       this.controller.cancelPendingProposal();
       this.ui.log("Propuesta descartada por el operador.", "warning");
+      this._resumeAssistantWakeIfEnabled();
     });
 
     // 5. STOP prioritario directo (sin IA)
     document.getElementById("btn-stop-direct")?.addEventListener("click", async () => {
       this.audioManager.cancelRecording();
+      if (this.wakeWordManager.isEnabled) {
+        this.wakeWordManager.stop();
+      }
       try {
         await this.controller.triggerDirectStop("STOP_DIRECTO_USUARIO");
       } catch {
@@ -230,8 +291,21 @@ class VoiceIoTApp {
           "success",
           clientLatencyMs
         );
+        if (this.wakeWordManager.isEnabled) {
+          const spokenName = evaluated.nombre_comando.replace(/_/g, " ").toLowerCase();
+          await this.wakeWordManager.playChime("confirm");
+          await this.wakeWordManager.speak(`Propuesta: ${spokenName}. Di confirmar o cancelar.`);
+          if (this.controller.pendingProposal && this.wakeWordManager.isEnabled) {
+            this.wakeWordManager.resume("CONFIRM");
+          }
+        }
       } else {
         this.ui.log(`Propuesta rechazada por IA/Seguridad: ${evaluated.motivo}`, "warning", clientLatencyMs);
+        if (this.wakeWordManager.isEnabled) {
+          await this.wakeWordManager.playChime("error");
+          await this.wakeWordManager.speak("Orden rechazada.");
+          this._resumeAssistantWakeIfEnabled();
+        }
       }
     } catch (err) {
       this.ui.setRecordingState("IDLE");
@@ -239,10 +313,52 @@ class VoiceIoTApp {
         this.ui.setNetworkStatus({ ai: "CUOTA 429" });
       }
       this.ui.log(err.message, "error");
+      this._resumeAssistantWakeIfEnabled();
     }
   }
 
-  async _confirmCurrentProposal() {
+  async _handleWakeDetected(heard) {
+    this.ui.log(`Llamado detectado ("${heard}"). Respondiendo y abriendo microfono...`, "success");
+    this.controller.cancelPendingProposal();
+    await this.wakeWordManager.playChime("wake");
+    await this.wakeWordManager.speak("¿Sí? Te escucho.");
+
+    if (!this.wakeWordManager.isEnabled) return;
+    try {
+      await this.audioManager.startRecording({
+        autoStopOnSilence: true,
+        silenceMs: 1350,
+        noSpeechTimeoutMs: 4500
+      });
+      this.ui.log("Escuchando tu comando (se enviara automaticamente al terminar de hablar)...", "info");
+    } catch {
+      this._resumeAssistantWakeIfEnabled();
+    }
+  }
+
+  async _handleAssistantVoiceDecision(decision, heard) {
+    this.ui.log(`Respuesta de voz en confirmacion ("${heard}") -> ${decision}.`, "info");
+    if (decision === "STOP") {
+      await this.controller.triggerDirectStop("STOP_POR_VOZ");
+      await this.wakeWordManager.speak("Vehículo detenido.");
+      this._resumeAssistantWakeIfEnabled();
+    } else if (decision === "CANCEL") {
+      this.controller.cancelPendingProposal();
+      this.ui.log("Propuesta cancelada por voz.", "warning");
+      await this.wakeWordManager.speak("Cancelado.");
+      this._resumeAssistantWakeIfEnabled();
+    } else if (decision === "CONFIRM") {
+      await this._confirmCurrentProposal(true);
+    }
+  }
+
+  _resumeAssistantWakeIfEnabled() {
+    if (this.wakeWordManager.isEnabled && !this.audioManager.isRecording) {
+      this.wakeWordManager.resume("WAKE");
+    }
+  }
+
+  async _confirmCurrentProposal(fromVoice = false) {
     try {
       const result = await this.controller.confirmPendingProposal();
       if (result.mode === "LOCAL") {
@@ -254,8 +370,18 @@ class VoiceIoTApp {
           result.latencyMs
         );
       }
+      if (this.wakeWordManager.isEnabled) {
+        if (fromVoice) {
+          await this.wakeWordManager.speak("Confirmado.");
+        }
+        this._resumeAssistantWakeIfEnabled();
+      }
     } catch (err) {
       this.ui.log(err.message, "error");
+      if (this.wakeWordManager.isEnabled) {
+        await this.wakeWordManager.speak("No se pudo ejecutar. Revisa el estado del sistema.");
+        this._resumeAssistantWakeIfEnabled();
+      }
     }
   }
 
@@ -282,6 +408,7 @@ class VoiceIoTApp {
         this.expiryIntervalId = null;
         this.controller.cancelPendingProposal();
         this.ui.log("Propuesta expirada por seguridad (sin confirmacion en 15 s).", "warning");
+        this._resumeAssistantWakeIfEnabled();
         return;
       }
       this.ui.renderProposal(proposal, Math.ceil(leftMs / 1000));

@@ -38,6 +38,14 @@ export class AudioManager {
     this.peakRms = 0;
     this.wasCancelled = false;
 
+    // Auto-detencion por pausa de voz (manos libres para Modo Asistente tipo Alexa)
+    this.autoStopEnabled = false;
+    this.autoStopSpeechThreshold = 0.02;
+    this.autoStopSilenceMs = 1350;
+    this.autoStopNoSpeechTimeoutMs = 4500;
+    this._hasDetectedSpeech = false;
+    this._lastSpeechTimeMs = 0;
+
     this._rafId = null;
     this._tickIntervalId = null;
     this._autoStopTimerId = null;
@@ -63,7 +71,7 @@ export class AudioManager {
     return "";
   }
 
-  async startRecording() {
+  async startRecording(options = {}) {
     if (this.isRecording) return false;
 
     if (!AudioManager.isSupported()) {
@@ -76,6 +84,11 @@ export class AudioManager {
       this.wasCancelled = false;
       this.chunks = [];
       this.peakRms = 0;
+      this.autoStopEnabled = Boolean(options.autoStopOnSilence);
+      this.autoStopSilenceMs = options.silenceMs ?? 1350;
+      this.autoStopNoSpeechTimeoutMs = options.noSpeechTimeoutMs ?? 4500;
+      this._hasDetectedSpeech = false;
+      this._lastSpeechTimeMs = 0;
 
       // Solicitar microfono con cancelacion de eco y ruido
       this.mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -229,6 +242,22 @@ export class AudioManager {
         const rms = Math.sqrt(sumSq / buffer.length);
         if (rms > this.peakRms) {
           this.peakRms = rms;
+        }
+
+        // Deteccion automatica de fin de frase en modo manos libres (tipo Alexa)
+        if (this.autoStopEnabled && this.isRecording) {
+          const now = performance.now();
+          const elapsed = now - this.startTimeMs;
+          if (rms >= this.autoStopSpeechThreshold) {
+            this._hasDetectedSpeech = true;
+            this._lastSpeechTimeMs = now;
+          } else if (this._hasDetectedSpeech && (now - this._lastSpeechTimeMs) >= this.autoStopSilenceMs) {
+            this.stopRecording();
+            return;
+          } else if (!this._hasDetectedSpeech && elapsed >= this.autoStopNoSpeechTimeoutMs) {
+            this.stopRecording();
+            return;
+          }
         }
 
         if (typeof this.onWaveformFrame === "function") {

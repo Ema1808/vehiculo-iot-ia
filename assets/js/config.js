@@ -86,7 +86,8 @@ export const CONFIG = {
   DEFAULTS: {
     ARMED: false,
     LOCAL_SIMULATION: true,
-    AI_PROVIDER: "gemini"
+    AI_PROVIDER: "groq",
+    WAKE_WORD: "Excavadora"
   }
 };
 

@@ -11,6 +11,7 @@
  */
 
 import { VoiceCommandController } from "../assets/js/command-controller.js";
+import { WakeWordManager } from "../assets/js/wake-word-manager.js";
 import { CONFIG } from "../assets/js/config.js";
 
 export async function runVoiceControllerTests() {
@@ -209,6 +210,31 @@ export async function runVoiceControllerTests() {
       "11. Evento WSS MOVIMIENTO_INDIVIDUAL [ID: 26] se correlaciona con solicitud HTTP previa",
       corr.correlated === true,
       corr.reason
+    );
+  }
+
+  // 12. Palabra de activacion tipo Alexa detecta nombre con prefijo y sin importar mayusculas/acentos
+  {
+    const ok1 = WakeWordManager.matchesWakeWord("Oye Excavadora", "Excavadora");
+    const ok2 = WakeWordManager.matchesWakeWord("hola MÁQUINA", "maquina");
+    const no1 = WakeWordManager.matchesWakeWord("avanza hacia adelante", "Excavadora");
+    assert(
+      "12. WakeWordManager detecta el llamado ('Oye Excavadora') e ignora frases sin el nombre",
+      ok1 === true && ok2 === true && no1 === false,
+      `ok1=${ok1}, ok2=${ok2}, no1=${no1}`
+    );
+  }
+
+  // 13. Confirmacion, cancelacion y STOP por voz en Modo Asistente
+  {
+    const c1 = WakeWordManager.parseVoiceDecision("Sí, confirmar");
+    const c2 = WakeWordManager.parseVoiceDecision("cancelar eso");
+    const c3 = WakeWordManager.parseVoiceDecision("alto emergencia");
+    const c4 = WakeWordManager.parseVoiceDecision("hola mundo");
+    assert(
+      "13. WakeWordManager clasifica decisiones de voz (CONFIRM, CANCEL, STOP y null)",
+      c1 === "CONFIRM" && c2 === "CANCEL" && c3 === "STOP" && c4 === null,
+      `c1=${c1}, c2=${c2}, c3=${c3}, c4=${c4}`
     );
   }
 

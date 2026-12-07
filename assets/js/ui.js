@@ -35,6 +35,12 @@ export class UIManager {
     this.waveCanvas = document.getElementById("audio-waveform");
     this.waveCtx = this.waveCanvas ? this.waveCanvas.getContext("2d") : null;
 
+    // Modo Asistente tipo Alexa
+    this.assistantBox = document.getElementById("assistant-box");
+    this.btnToggleAssistant = document.getElementById("btn-toggle-assistant");
+    this.lblAssistantStatus = document.getElementById("assistant-status-text");
+    this.lblAssistantHeard = document.getElementById("assistant-heard-text");
+
     // Transcripcion y propuesta JSON
     this.lblTranscription = document.getElementById("hud-transcription");
     this.lblProposalBadge = document.getElementById("hud-proposal-badge");
@@ -139,6 +145,50 @@ export class UIManager {
   setAudioMeta(text) {
     if (this.lblAudioMeta) {
       this.lblAudioMeta.textContent = text;
+    }
+  }
+
+  setAssistantState(state, wakeWord = "Excavadora") {
+    if (this.assistantBox) {
+      this.assistantBox.classList.remove("assistant-wake", "assistant-confirm");
+      if (state === "WAKE") this.assistantBox.classList.add("assistant-wake");
+      if (state === "CONFIRM") this.assistantBox.classList.add("assistant-confirm");
+    }
+
+    if (this.btnToggleAssistant) {
+      const isOn = state !== "IDLE";
+      this.btnToggleAssistant.className = isOn
+        ? "btn btn-info btn-sm fw-bold text-dark"
+        : "btn btn-outline-info btn-sm fw-bold";
+      this.btnToggleAssistant.textContent = isOn
+        ? "Desactivar Modo Asistente"
+        : "Activar Modo Asistente (Tipo Alexa)";
+    }
+
+    if (this.lblAssistantStatus) {
+      if (state === "WAKE") {
+        this.lblAssistantStatus.className = "text-info fw-semibold";
+        this.lblAssistantStatus.textContent = `Escuchando... Di "${wakeWord}" para llamarme`;
+      } else if (state === "CONFIRM") {
+        this.lblAssistantStatus.className = "text-success fw-semibold";
+        this.lblAssistantStatus.textContent = `Esperando voz: di "confirmar" o "cancelar"`;
+      } else if (state === "PAUSED") {
+        this.lblAssistantStatus.className = "text-warning fw-semibold";
+        this.lblAssistantStatus.textContent = "Te escucho... dicta tu orden ahora";
+      } else {
+        this.lblAssistantStatus.className = "text-secondary";
+        this.lblAssistantStatus.textContent = `Inactivo · Actívalo y di "${wakeWord}"`;
+      }
+    }
+
+    if (state === "IDLE" && this.lblAssistantHeard) {
+      this.lblAssistantHeard.textContent = "";
+    }
+  }
+
+  setAssistantHeard(snippet) {
+    if (this.lblAssistantHeard) {
+      this.lblAssistantHeard.textContent = snippet ? `"${snippet}"` : "";
     }
   }
 
