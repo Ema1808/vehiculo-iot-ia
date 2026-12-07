@@ -1,0 +1,11 @@
+{
+  "name": "vehiculo-iot-ia",
+  "version": "1.0.0",
+  "description": "Practica 5.3 - IA para IoT: Control por voz multimodal con Gemini y Groq, servicio auxiliar FastAPI y frontend ES6+.",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/run-node.js"
+  },
+  "author": "Emanuel Gonzalez Mayorga",
+  "license": "MIT"
+}

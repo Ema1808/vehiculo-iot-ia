@@ -1,0 +1,13 @@
+# Entornos y secretos (NUNCA subir claves reales)
+.env
+backend-voice/.env
+*.env.local
+.venv/
+backend-voice/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

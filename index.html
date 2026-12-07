@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IA para IoT — Control por Voz Multimodal (Práctica 5.3)</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body class="py-2 py-md-3">
+  <div class="container-fluid px-2 px-md-4 max-w-1400">
+
+    <!-- ENCABEZADO Y DIAGNOSTICO DE RED (API / WSS / RDS / IA) -->
+    <header class="d-flex flex-wrap justify-content-between align-items-center pb-2 mb-2 mb-md-3 border-bottom border-secondary gap-2">
+      <div>
+        <div class="d-flex align-items-center gap-2">
+          <img src="assets/favicon.svg" alt="IA Voz IoT" width="28" height="28">
+          <h1 class="h6 h5-md fw-bold mb-0 text-uppercase text-light">
+            IA para IoT · Control por Voz <span class="badge bg-primary-subtle text-info border border-info ms-1">5.3</span>
+          </h1>
+        </div>
+        <small class="text-secondary font-monospace d-none d-sm-block" style="font-size: 0.72rem;">
+          Gemini &amp; Groq · FastAPI Auxiliar · AWS EC2 · Excavadora #1 (Sin hardware conectado)
+        </small>
+      </div>
+
+      <div class="d-flex flex-wrap align-items-center gap-1 gap-md-2 font-monospace" style="font-size: 0.72rem;" aria-label="Indicadores de conectividad">
+        <span id="badge-api-status" class="badge bg-secondary">API: ...</span>
+        <span id="badge-wss-status" class="badge bg-secondary">WSS: ...</span>
+        <span id="badge-rds-status" class="badge bg-secondary">RDS: Sin verificar</span>
+        <span id="badge-ai-status" class="badge bg-secondary">IA: ...</span>
+      </div>
+    </header>
+
+    <div class="row g-2 g-md-3">
+
+      <!-- COLUMNA IZQUIERDA: MICROFONO, ONDA, CONFIRMACION, MODO Y STOP -->
+      <div class="col-12 col-lg-6">
+        <div class="d-flex flex-column gap-2 gap-md-3">
+
+          <!-- 1. CAPTURA EXPLICITA DE VOZ + ONDA EN TIEMPO REAL -->
+          <section class="voice-card p-2 p-md-3" aria-label="Captura de voz">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+              <span class="badge bg-dark border border-secondary text-info font-monospace">
+                <i class="bi bi-mic-fill me-1"></i> Micrófono HTTPS (Máx. 8 s / 2 MB)
+              </span>
+              <div class="d-flex gap-1">
+                <span id="badge-mode-status" class="badge bg-info text-dark">MODO: LOCAL</span>
+                <span id="badge-armed-status" class="badge bg-secondary">DESARMADO</span>
+              </div>
+            </div>
+
+            <canvas id="audio-waveform" class="waveform-canvas mb-2" width="520" height="76" aria-label="Onda de audio en tiempo real"></canvas>
+
+            <div class="d-flex justify-content-between align-items-center font-monospace small text-secondary mb-2" style="font-size: 0.74rem;">
+              <span id="record-timer">0.0 s / 8.0 s</span>
+              <span id="audio-meta">Listo para grabar · Atajo: [R]</span>
+            </div>
+
+            <div class="row g-2 mb-2">
+              <div class="col-8">
+                <button id="btn-record" class="btn btn-primary btn-sm-mobile fw-bold w-100" type="button" aria-label="Grabar o detener comando de voz">
+                  Grabar Comando de Voz
+                </button>
+              </div>
+              <div class="col-4">
+                <button id="btn-cancel-record" class="btn btn-outline-secondary btn-sm-mobile fw-semibold w-100" type="button" disabled>
+                  Cancelar
+                </button>
+              </div>
+            </div>
+
+            <!-- Selector de proveedor IA + aviso de privacidad -->
+            <div class="row g-2 align-items-center mb-2">
+              <div class="col-5">
+                <label for="select-ai-provider" class="form-label mb-0 small text-secondary font-monospace">Proveedor IA:</label>
+              </div>
+              <div class="col-7">
+                <select id="select-ai-provider" class="form-select form-select-sm bg-dark text-light border-secondary font-monospace">
+                  <option value="gemini">Google Gemini (google-genai)</option>
+                  <option value="groq">Groq (Whisper + Llama JSON)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="privacy-banner px-2 py-1 text-info-emphasis d-flex align-items-start gap-2" role="note">
+              <i class="bi bi-shield-exclamation text-info mt-1"></i>
+              <span>
+                <strong>Aviso de privacidad:</strong> El audio grabado se envía en memoria al proveedor de IA seleccionado (Gemini o Groq) únicamente para proponer un comando; no se almacena en disco y la IA nunca ejecuta acciones automáticamente.
+              </span>
+            </div>
+          </section>
+
+          <!-- 2. CONTROL DE MODO, ARMADO Y STOP PRIORITARIO SIN IA -->
+          <section class="voice-card p-2 p-md-3" aria-label="Control seguro">
+            <div class="row g-2 mb-2">
+              <div class="col-7">
+                <button id="btn-toggle-mode" class="btn btn-outline-info btn-sm-mobile fw-semibold w-100" type="button">
+                  Modo: Simulación Local
+                </button>
+              </div>
+              <div class="col-5">
+                <button id="btn-toggle-arm" class="btn btn-outline-warning btn-sm-mobile fw-bold w-100" type="button">
+                  Armar
+                </button>
+              </div>
+            </div>
+
+            <button id="btn-stop-direct" class="btn btn-danger w-100 py-2 fw-bold text-uppercase shadow d-flex align-items-center justify-content-center gap-2" type="button">
+              <i class="bi bi-octagon-fill"></i>
+              <span>DETENER DIRECTO (STOP SIN IA) [S]</span>
+            </button>
+
+            <div class="d-flex justify-content-between align-items-center mt-2 font-monospace" style="font-size: 0.7rem;">
+              <span class="text-secondary">Estado activo: <strong id="hud-active-movement" class="text-warning">SIN MOVIMIENTO ACTIVO</strong></span>
+              <span class="text-secondary">Vehículo #1</span>
+            </div>
+          </section>
+
+          <!-- 3. CONFIGURACION DEL SERVICIO AUXILIAR FASTAPI (COLAPSABLE) -->
+          <section class="voice-card p-2 p-md-3" aria-label="Configuracion servicio auxiliar">
+            <a class="d-flex justify-content-between align-items-center text-decoration-none text-secondary" data-bs-toggle="collapse" href="#collapse-ai-config" role="button">
+              <span class="fw-bold text-uppercase font-monospace" style="font-size: 0.74rem;">
+                <i class="bi bi-gear-fill text-info me-1"></i> Servicio Auxiliar FastAPI (POST /voice/interpret)
+              </span>
+              <i class="bi bi-chevron-down small"></i>
+            </a>
+
+            <div class="collapse mt-2" id="collapse-ai-config">
+              <div class="mb-2">
+                <label for="input-ai-url" class="form-label small font-monospace text-secondary mb-1">URL Servicio Auxiliar:</label>
+                <div class="input-group input-group-sm">
+                  <input id="input-ai-url" type="url" class="form-control bg-dark text-light border-secondary font-monospace" placeholder="https://vehiculo-iot-excavadora.duckdns.org/ai-voice">
+                  <button id="btn-preset-ec2" class="btn btn-outline-secondary" type="button" title="Proxy HTTPS EC2">EC2</button>
+                  <button id="btn-preset-local" class="btn btn-outline-secondary" type="button" title="Local 8001">Local</button>
+                </div>
+              </div>
+              <div class="mb-2">
+                <label for="input-ai-token" class="form-label small font-monospace text-secondary mb-1">Token de acceso del servicio (VOICE_API_TOKEN):</label>
+                <input id="input-ai-token" type="password" class="form-control form-control-sm bg-dark text-light border-secondary font-monospace" placeholder="Token configurado en backend-voice/.env">
+              </div>
+              <button id="btn-save-ai-config" class="btn btn-sm btn-outline-info w-100 fw-semibold" type="button">
+                Guardar en sesión y verificar salud IA
+              </button>
+              <small class="text-secondary d-block mt-1 font-monospace" style="font-size: 0.66rem;">
+                Las claves de Gemini y Groq viven únicamente en el servidor (.env), nunca en el navegador.
+              </small>
+            </div>
+          </section>
+
+        </div>
+      </div>
+
+      <!-- COLUMNA DERECHA: PROPUESTA IA, CONFIRMACION, TRAZABILIDAD HTTP/WSS Y CONSOLA -->
+      <div class="col-12 col-lg-6">
+        <div class="d-flex flex-column gap-2 gap-md-3">
+
+          <!-- 1. TRANSCRIPCION Y PROPUESTA VALIDADA (LA IA PROPONE, EL USUARIO CONFIRMA) -->
+          <section class="voice-card p-2 p-md-3" aria-label="Propuesta de IA">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+              <span class="text-uppercase text-secondary fw-bold font-monospace" style="font-size: 0.76rem;">
+                <i class="bi bi-cpu-fill text-info me-1"></i> 1. Transcripción y 2. Propuesta IA
+              </span>
+              <span id="hud-proposal-badge" class="badge bg-secondary">SIN PROPUESTA</span>
+            </div>
+
+            <div class="p-2 rounded-3 bg-dark border border-secondary mb-2">
+              <small class="text-secondary d-block font-monospace stage-pill">TRANSCRIPCIÓN LITERAL:</small>
+              <div id="hud-transcription" class="text-light fw-semibold small">(Aún sin grabación)</div>
+            </div>
+
+            <div class="row g-2 mb-2 font-monospace small">
+              <div class="col-6">
+                <div class="p-2 rounded-3 bg-dark border border-secondary h-100">
+                  <small class="text-secondary d-block stage-pill">CÓDIGO REAL (RDS)</small>
+                  <span id="hud-proposal-code" class="text-info fw-bold">--</span>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="p-2 rounded-3 bg-dark border border-secondary h-100">
+                  <small class="text-secondary d-block stage-pill">DURACIÓN / LATENCIA IA</small>
+                  <span id="hud-proposal-duration" class="text-warning fw-bold d-block">--</span>
+                  <small id="hud-ai-latency" class="text-secondary" style="font-size: 0.65rem;">--</small>
+                </div>
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mb-1 font-monospace" style="font-size: 0.7rem;">
+              <span id="hud-proposal-reason" class="text-secondary">Graba un comando de voz para generar una propuesta validada.</span>
+              <span id="hud-proposal-expiry" class="text-warning fw-bold"></span>
+            </div>
+
+            <pre id="hud-proposal-json" class="json-preview mb-2">{}</pre>
+
+            <!-- 3. CONFIRMACION EXPLICITA -->
+            <div class="row g-2">
+              <div class="col-7">
+                <button id="btn-confirm-proposal" class="btn btn-success btn-sm-mobile fw-bold w-100" type="button" disabled>
+                  <i class="bi bi-check-circle-fill me-1"></i> Confirmar [Enter]
+                </button>
+              </div>
+              <div class="col-5">
+                <button id="btn-cancel-proposal" class="btn btn-outline-danger btn-sm-mobile fw-semibold w-100" type="button" disabled>
+                  <i class="bi bi-x-circle me-1"></i> Cancelar [Esc]
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. TRAZABILIDAD SEPARADA: ACEPTACION HTTP REST vs EVENTO WSS -->
+          <section class="voice-card p-2 p-md-3" aria-label="Trazabilidad REST y WebSocket">
+            <span class="text-uppercase text-secondary fw-bold font-monospace d-block mb-2" style="font-size: 0.76rem;">
+              <i class="bi bi-broadcast text-info me-1"></i> 4. Aceptación HTTP REST y 5. Evento WSS
+            </span>
+            <div class="row g-2 font-monospace small">
+              <div class="col-12 col-sm-6">
+                <div class="p-2 rounded-3 bg-dark border border-secondary h-100">
+                  <small class="text-secondary d-block stage-pill">ACEPTACIÓN HTTP REST</small>
+                  <span id="hud-http-status" class="badge bg-secondary">Sin envíos</span>
+                  <small class="text-secondary d-block mt-1" style="font-size: 0.65rem;">Latencia: <span id="hud-http-latency">--</span></small>
+                </div>
+              </div>
+              <div class="col-12 col-sm-6">
+                <div class="p-2 rounded-3 bg-dark border border-secondary h-100">
+                  <small class="text-secondary d-block stage-pill">ÚLTIMO EVENTO WSS</small>
+                  <div id="hud-wss-event" class="text-light text-break" style="font-size: 0.72rem;">Esperando conexión...</div>
+                  <small id="hud-wss-correlation" class="text-info d-block mt-1" style="font-size: 0.65rem;"></small>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. CONSOLA DE AUDITORIA CON HORA Y LATENCIA -->
+          <section class="voice-card p-2 p-md-3" aria-label="Consola de auditoria">
+            <div class="d-flex justify-content-between align-items-center mb-1 font-monospace">
+              <span class="text-secondary fw-bold text-uppercase" style="font-size: 0.74rem;">
+                <i class="bi bi-terminal-fill text-success me-1"></i> Consola de Auditoría
+              </span>
+              <span class="text-secondary" style="font-size: 0.64rem;">Atajos: [R] Grabar · [Enter] Confirmar · [S] STOP</span>
+            </div>
+            <div id="audit-terminal" class="audit-terminal" aria-live="polite"></div>
+          </section>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- TABLA DE FRASES Y CODIGOS REALES DEL CATALOGO RDS (COLAPSABLE EN MOVIL) -->
+    <section class="voice-card p-2 p-md-3 mt-2 mt-md-3" aria-label="Catalogo de comandos de voz">
+      <a class="d-flex justify-content-between align-items-center text-decoration-none text-secondary" data-bs-toggle="collapse" href="#collapse-catalogo" role="button">
+        <span class="fw-bold text-uppercase font-monospace" style="font-size: 0.75rem;">
+          <i class="bi bi-table text-info me-1"></i> Tabla de Frases y Códigos Reales de Amazon RDS (11 Comandos)
+        </span>
+        <i class="bi bi-chevron-down small d-lg-none"></i>
+      </a>
+      <div class="collapse d-lg-block mt-2" id="collapse-catalogo">
+        <div class="table-responsive">
+          <table class="table table-dark table-hover table-sm align-middle font-monospace small mb-0">
+            <thead>
+              <tr class="text-secondary border-secondary">
+                <th>Código</th>
+                <th>ID RDS</th>
+                <th>Comando Real</th>
+                <th>Frases / Sinónimos Aceptados</th>
+                <th>Duración Simulada</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="badge bg-primary">1</span></td><td>1</td><td class="fw-bold">AVANZAR</td><td>"avanza", "adelante", "marcha adelante 2 segundos"</td><td>300–5000 ms (def. 1500)</td></tr>
+              <tr><td><span class="badge bg-primary">2</span></td><td>2</td><td class="fw-bold">RETROCEDER</td><td>"retrocede", "atrás", "reversa"</td><td>300–5000 ms (def. 1500)</td></tr>
+              <tr><td><span class="badge bg-primary">3</span></td><td>3</td><td class="fw-bold">GIRAR_IZQUIERDA</td><td>"gira a la izquierda", "dobla izquierda"</td><td>300–5000 ms (def. 1000)</td></tr>
+              <tr><td><span class="badge bg-primary">4</span></td><td>4</td><td class="fw-bold">GIRAR_DERECHA</td><td>"gira a la derecha", "dobla derecha"</td><td>300–5000 ms (def. 1000)</td></tr>
+              <tr><td><span class="badge bg-warning text-dark">5</span></td><td>5</td><td class="fw-bold">SUBIR_BRAZO</td><td>"sube el brazo", "eleva la pluma"</td><td>300–5000 ms (def. 1000)</td></tr>
+              <tr><td><span class="badge bg-warning text-dark">6</span></td><td>6</td><td class="fw-bold">BAJAR_BRAZO</td><td>"baja el brazo", "desciende la pluma"</td><td>300–5000 ms (def. 1000)</td></tr>
+              <tr><td><span class="badge bg-info text-dark">7</span></td><td>7</td><td class="fw-bold">GIRAR_CARRO_IZQ</td><td>"gira el carro a la izquierda", "cabina izquierda"</td><td>300–5000 ms (def. 1000)</td></tr>
+              <tr><td><span class="badge bg-info text-dark">8</span></td><td>8</td><td class="fw-bold">GIRAR_CARRO_DER</td><td>"gira el carro a la derecha", "cabina derecha"</td><td>300–5000 ms (def. 1000)</td></tr>
+              <tr class="table-danger"><td><span class="badge bg-danger">9</span></td><td>9</td><td class="fw-bold text-danger">DETENER</td><td>"alto", "para", "stop", "detente" (o botón STOP sin IA)</td><td>0 ms (Prioritario)</td></tr>
+              <tr><td><span class="badge bg-secondary">10</span></td><td>25</td><td class="fw-bold">LUCES</td><td>"prende las luces", "enciende faros", "apaga luces"</td><td>0 ms (Toggle)</td></tr>
+              <tr><td><span class="badge bg-secondary">11</span></td><td>26</td><td class="fw-bold">SONIDO</td><td>"toca el claxon", "suena la bocina", "pito"</td><td>300–5000 ms (def. 500)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center py-2 py-md-3 mt-2 mt-md-3 border-top border-secondary text-secondary font-monospace small">
+      <p class="mb-1"><strong>Práctica 5.3 — IA para IoT (Control por Voz Multimodal)</strong> · Emanuel González Mayorga · 2026</p>
+      <p class="mb-0 opacity-75" style="font-size: 0.7rem;">Aplicación independiente · FastAPI Auxiliar (Gemini/Groq) + AWS EC2 REST/WSS + Amazon RDS · Hardware desconectado.</p>
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script type="module" src="assets/js/app.js"></script>
+</body>
+</html>
