@@ -43,7 +43,7 @@ class Settings:
         default_factory=lambda: os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo")
     )
     groq_chat_model: str = field(
-        default_factory=lambda: os.getenv("GROQ_CHAT_MODEL", "llama-3.3-70b-versatile")
+        default_factory=lambda: os.getenv("GROQ_CHAT_MODEL", "openai/gpt-oss-20b")
     )
 
     # CORS estricto para GitHub Pages y pruebas locales

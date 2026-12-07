@@ -134,7 +134,7 @@ vehiculo-iot-ia/
 1. Ingresa a [https://console.groq.com/keys](https://console.groq.com/keys) e inicia sesión en el plan gratuito.
 2. Haz clic en **Create API Key**, asigna un nombre (ej. `vehiculo-iot-53`) y copia la clave (`gsk_...`).
 3. Guárdala exclusivamente en `backend-voice/.env` bajo `GROQ_API_KEY`.
-4. Modelos predeterminados configurables: `GROQ_WHISPER_MODEL=whisper-large-v3-turbo` y `GROQ_CHAT_MODEL=llama-3.3-70b-versatile` (SDK oficial `groq`).
+4. Modelos predeterminados configurables: `GROQ_WHISPER_MODEL=whisper-large-v3-turbo` y `GROQ_CHAT_MODEL=openai/gpt-oss-20b` (SDK oficial `groq`).
 
 ### 5.3 Instalación, `.env` y ejecución local del servicio auxiliar
 ```powershell

@@ -44,7 +44,7 @@ class GroqVoiceProvider(VoiceAIProvider):
         self,
         api_key: str,
         whisper_model: str = "whisper-large-v3-turbo",
-        chat_model: str = "llama-3.3-70b-versatile",
+        chat_model: str = "openai/gpt-oss-20b",
         timeout_sec: float = 20.0,
     ) -> None:
         self._api_key = (api_key or "").strip()
