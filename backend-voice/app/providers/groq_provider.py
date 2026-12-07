@@ -81,10 +81,19 @@ class GroqVoiceProvider(VoiceAIProvider):
             client = Groq(api_key=self._api_key, timeout=self._timeout_sec)
 
             # Paso 1: Transcripcion con Whisper en Groq (en memoria, sin guardar archivo)
+            # Vocabulario del dominio IoT para evitar alucinaciones en comandos cortos
             transcription_resp = client.audio.transcriptions.create(
                 model=self._whisper_model,
                 file=(safe_filename, audio_bytes, mime_type),
                 language="es",
+                prompt=(
+                    "Comandos de voz en español para excavadora IoT: "
+                    "avanzar, avanza, adelante, retroceder, retrocede, atrás, reversa, "
+                    "girar izquierda, girar derecha, subir brazo, bajar brazo, "
+                    "girar carro izquierda, girar carro derecha, cabina izquierda, cabina derecha, "
+                    "detener, alto, para, stop, prender luces, apagar luces, faros, "
+                    "sonido, claxon, bocina, un segundo, dos segundos, tres segundos."
+                ),
                 temperature=0.0,
             )
             transcript_text = (getattr(transcription_resp, "text", None) or "").strip()

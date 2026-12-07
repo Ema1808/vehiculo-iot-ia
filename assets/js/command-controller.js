@@ -272,6 +272,8 @@ export class VoiceCommandController {
       throw new Error("Espera un instante antes de enviar otro comando (proteccion antirrafaga).");
     }
     this.lastSendTime = now;
+    // Registrar solicitud en curso ANTES de esperar HTTP 200, ya que WSS suele difundir antes de cerrar la respuesta REST
+    this.lastHttpRequest = { commandId, codigo, commandName, timestamp: Date.now() };
 
     try {
       const res = await this.apiClient.enviarMovimiento(
@@ -281,7 +283,6 @@ export class VoiceCommandController {
       );
 
       this.activeMovement = commandName === "DETENER" ? null : commandName;
-      this.lastHttpRequest = { commandId, codigo, commandName, timestamp: Date.now() };
       this._emitState();
 
       const accepted = {
