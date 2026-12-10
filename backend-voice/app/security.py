@@ -4,10 +4,43 @@ from __future__ import annotations
 
 import secrets
 import time
+import urllib.error
+import urllib.request
 from collections import defaultdict, deque
 from fastapi import Header, HTTPException, Request
 
 from app.config import Settings, get_settings
+
+
+_jwt_valid_cache: dict[str, float] = {}
+
+
+def verify_main_api_jwt(token: str, auth_url: str) -> bool:
+    """Verifica un JWT de sesion de CONTROL contra GET /auth/me del backend principal."""
+    if not token or token.count(".") != 2 or not auth_url:
+        return False
+
+    now = time.monotonic()
+    expires_at = _jwt_valid_cache.get(token)
+    if expires_at is not None and expires_at > now:
+        return True
+
+    req = urllib.request.Request(
+        auth_url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=2.5) as resp:
+            if resp.status == 200:
+                _jwt_valid_cache[token] = now + 60.0
+                return True
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return False
+    return False
 
 
 class SlidingWindowRateLimiter:
@@ -57,7 +90,10 @@ def require_voice_auth(
     if not provided and authorization and authorization.lower().startswith("bearer "):
         provided = authorization[7:].strip()
 
-    if not provided or not secrets.compare_digest(provided, expected):
+    is_static_token_ok = bool(provided and expected and secrets.compare_digest(provided, expected))
+    is_session_jwt_ok = (not is_static_token_ok) and bool(provided and verify_main_api_jwt(provided, settings.main_api_auth_url))
+
+    if not is_static_token_ok and not is_session_jwt_ok:
         raise HTTPException(
             status_code=401,
             detail="Token de autenticacion invalido o ausente para el servicio de voz.",

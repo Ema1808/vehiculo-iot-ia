@@ -24,6 +24,9 @@ class Settings:
     voice_api_token: str = field(
         default_factory=lambda: os.getenv("VOICE_API_TOKEN", "")
     )
+    main_api_auth_url: str = field(
+        default_factory=lambda: os.getenv("MAIN_API_AUTH_URL", "http://127.0.0.1:8000/auth/me")
+    )
     default_ai_provider: str = field(
         default_factory=lambda: os.getenv("DEFAULT_AI_PROVIDER", "gemini").lower()
     )

@@ -263,6 +263,33 @@ class TestFastAPIEndpointSecurity(unittest.TestCase):
 
         self.assertEqual(res.status_code, 429)
 
+    def test_19_accepts_valid_session_jwt_from_control(self) -> None:
+        class FakeProvider:
+            def interpret_audio(self, audio_bytes, mime_type, filename="voz.webm"):
+                return ProviderResult(
+                    raw_payload={
+                        "valido": True,
+                        "transcripcion": "avanza",
+                        "codigo": 1,
+                        "duracion_ms": 1500,
+                        "motivo": "Marcha adelante",
+                    },
+                    provider="groq",
+                    model="openai/gpt-oss-20b",
+                )
+
+        with patch("app.security.verify_main_api_jwt", return_value=True), \
+             patch("app.main.build_provider", return_value=FakeProvider()):
+            res = self.client.post(
+                "/voice/interpret",
+                headers={"Authorization": "Bearer header.payload.signature"},
+                files={"audio": ("voz.webm", b"O" * 512, "audio/webm")},
+                data={"provider": "groq", "duration_sec": "1.2"},
+            )
+
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["nombre_comando"], "AVANZAR")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
